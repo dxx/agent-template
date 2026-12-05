@@ -1,3 +1,4 @@
+import asyncio
 from typing import Any, Literal
 
 from langchain.agents.middleware.human_in_the_loop import (
@@ -37,17 +38,20 @@ default_allowed_decisions: list[DecisionType | HITLDecisionType] = ["approve", "
 
 
 _decision_llm: BaseChatModel | None = None
+_decision_llm_lock = asyncio.Lock()
 
 
-def _get_decision_llm() -> BaseChatModel:
+async def _get_decision_llm() -> BaseChatModel:
     """惰性创建审批描述用的模型。
 
     不在模块导入时创建，避免仅为了引用类型（如 web.schemas 导入 DecisionType）
-    就初始化 LLM 客户端。
+    就初始化 LLM 客户端。使用异步锁保证并发首次调用只创建一个实例。
     """
     global _decision_llm
     if _decision_llm is None:
-        _decision_llm = create_chat_model(enable_thinking=False)
+        async with _decision_llm_lock:
+            if _decision_llm is None:
+                _decision_llm = create_chat_model(enable_thinking=False)
     return _decision_llm
 
 
@@ -83,7 +87,7 @@ async def hitl_llm_description_callable(
         cxt: 上下文信息，可选。
     """
     content = f"执行: {name}, 参数内容: {args}\n"
-    ai_message = await _get_decision_llm().ainvoke(
+    ai_message = await (await _get_decision_llm()).ainvoke(
         [
             SystemMessage(content=sys_prompt),
             HumanMessage(content=user_prompt.format(content=content))

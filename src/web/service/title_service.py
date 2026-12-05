@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from agent.llm import create_chat_model
@@ -26,18 +28,24 @@ _SYSTEM_PROMPT = (
 )
 
 _title_model = None
+_title_model_lock = asyncio.Lock()
 
 
-def _get_title_model():
-    """标题模型实例复用，避免每次请求重复建连。"""
+async def _get_title_model():
+    """标题模型实例复用，避免每次请求重复建连。
+
+    使用异步锁保证并发首次调用只创建一个实例。
+    """
     global _title_model
     if _title_model is None:
-        _title_model = create_chat_model(
-            enable_thinking=False,
-            streaming=False,
-            # 限制输出长度，快速返回
-            max_tokens=MAX_OUTPUT_TOKENS,
-        )
+        async with _title_model_lock:
+            if _title_model is None:
+                _title_model = create_chat_model(
+                    enable_thinking=False,
+                    streaming=False,
+                    # 限制输出长度，快速返回
+                    max_tokens=MAX_OUTPUT_TOKENS,
+                )
     return _title_model
 
 
@@ -67,7 +75,7 @@ async def generate_chat_title(content: str) -> str:
     fallback = _fallback_title(content)
 
     try:
-        model = _get_title_model()
+        model = await _get_title_model()
         response = await model.ainvoke(
             [
                 SystemMessage(content=_SYSTEM_PROMPT),
