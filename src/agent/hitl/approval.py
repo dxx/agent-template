@@ -1,14 +1,18 @@
-from typing import Any
-from langchain_core.messages import ToolCall, SystemMessage, HumanMessage
-from langchain.agents.middleware.human_in_the_loop import DecisionType
+from typing import Any, Literal
+
+from langchain.agents.middleware.human_in_the_loop import (
+    DecisionType as HITLDecisionType,
+)
 from langchain.agents.middleware.types import (
     AgentState,
     ContextT,
 )
+from langchain.chat_models import BaseChatModel
+from langchain_core.messages import HumanMessage, SystemMessage, ToolCall
 from langgraph.runtime import Runtime
 
+from agent.hitl.actions import render_action_markdown
 from agent.llm import create_chat_model
-
 
 sys_prompt = """
 你是一个专业的审核提示词助手，擅长优化提示词的内容。
@@ -24,37 +28,67 @@ user_prompt = """
 记住：不要给用户出选择，不要询问用户审批
 """
 
-default_allowed_decisions: list[DecisionType] = ["approve", "reject"]
 
-decision_llm = create_chat_model(enable_thinking=False)
+DecisionType = Literal["approve", "reject"]
+"""approve=通过 reject=拒绝"""
 
 
-def default_description_callable(
+default_allowed_decisions: list[DecisionType | HITLDecisionType] = ["approve", "reject"]
+
+
+_decision_llm: BaseChatModel | None = None
+
+
+def _get_decision_llm() -> BaseChatModel:
+    """惰性创建审批描述用的模型。
+
+    不在模块导入时创建，避免仅为了引用类型（如 web.schemas 导入 DecisionType）
+    就初始化 LLM 客户端。
+    """
+    global _decision_llm
+    if _decision_llm is None:
+        _decision_llm = create_chat_model(enable_thinking=False)
+    return _decision_llm
+
+
+def default_markdown_description_callable(
     tool_call: ToolCall,
     state: AgentState[Any],
-    runtime: Runtime[ContextT]
+    runtime: Runtime[ContextT],
 ) -> str:
-    """默认的审批描述内容处理"""
-    content = f"执行工具: {tool_call["name"]}, 参数内容: {tool_call["args"]}\n"
-    ai_message = decision_llm.invoke(
+    """默认的审批描述内容处理。
+
+    按动作名取对应的 action_handle，用通用 Markdown 格式渲染审批内容。
+
+    不调用 LLM，因此不会阻塞事件循环。签名遵循 langchain
+    HumanInTheLoopMiddleware 的约定：(tool_call, state, runtime)。
+    """
+    return render_action_markdown(tool_call["name"], tool_call["args"])
+
+
+async def hitl_llm_description_callable(
+    name: str,
+    args: dict[str, Any],
+    cxt: Any = None,
+) -> str:
+    """根据指定动作的审批描述内容处理。
+
+    签名遵循 hitl_interrupt 的约定：(name, args, cxt)，与
+    default_markdown_description_callable 的 (tool_call, state, runtime) 不是同一套，
+    不要混用。
+
+    Args:
+        name: 动作名称。
+        args: 动作参数。
+        cxt: 上下文信息，可选。
+    """
+    content = f"执行: {name}, 参数内容: {args}\n"
+    ai_message = await _get_decision_llm().ainvoke(
         [
             SystemMessage(content=sys_prompt),
             HumanMessage(content=user_prompt.format(content=content))
         ],
         config={"tags": ["nostream"]}
-    )
-
-    return ai_message.text
-
-
-def action_description_callable(name: str, args: dict) -> str:
-    """根据指定动作的审批描述内容处理"""
-    content = f"执行: {name}, 参数内容: {args}\n"
-    ai_message = decision_llm.invoke(
-        [
-            SystemMessage(content=sys_prompt),
-            HumanMessage(content=user_prompt.format(content=content))
-        ]
     )
 
     return ai_message.text

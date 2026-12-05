@@ -1,13 +1,11 @@
 from datetime import datetime
 from enum import StrEnum
 from typing import Any, Literal, TypedDict
+
 from pydantic import BaseModel, Field, model_validator
 
+from agent.hitl.approval import DecisionType
 from agent.memory.router_state import AgentTask
-
-
-# 决策类型：approve=通过 reject=拒绝
-DecisionType = Literal["approve", "reject"]
 
 
 class RequestMsgTypeEnum(StrEnum):

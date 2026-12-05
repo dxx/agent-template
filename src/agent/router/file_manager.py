@@ -4,12 +4,13 @@ from langchain.agents import create_agent
 from langchain.agents.middleware import HumanInTheLoopMiddleware
 from langchain.agents.middleware.types import AgentState
 
-from agent.hitl import default_allowed_decisions, default_description_callable
+from agent.hitl import default_allowed_decisions, default_markdown_description_callable
+from agent.hitl.actions import ACTION_WRITE_FILE
 from agent.llm import create_chat_model
 from agent.memory.context import AppAgentContext
-from agent.subagents import SubAgentEnum
-from agent.prompts import AGENT_PROMPT_FILE_MANAGER, AGENT_DESCRIPTION_FILE_MANAGER
 from agent.middleware import RouteTaskAgent
+from agent.prompts import AGENT_DESCRIPTION_FILE_MANAGER, AGENT_PROMPT_FILE_MANAGER
+from agent.subagents import SubAgentEnum
 from agent.tools import read_file, write_file
 
 
@@ -27,9 +28,9 @@ class FileManagerAgent(RouteTaskAgent):
             middleware=[
                 HumanInTheLoopMiddleware[AgentState[Any], AppAgentContext, Any](
                     interrupt_on={
-                        "write_file": {
+                        ACTION_WRITE_FILE: {
                             "allowed_decisions": default_allowed_decisions,
-                            "description": default_description_callable,
+                            "description": default_markdown_description_callable,
                         },
                         "read_file": {
                             "allowed_decisions": default_allowed_decisions,

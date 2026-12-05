@@ -1,13 +1,20 @@
-from langchain.agents import create_agent
-from langchain.agents.middleware.types import AgentState
 from typing import Any
 
+from langchain.agents import create_agent
+from langchain.agents.middleware.types import AgentState
+
+from agent.hitl import default_allowed_decisions, default_markdown_description_callable
+from agent.hitl.actions import ACTION_WRITE_FILE
 from agent.llm import create_chat_model
-from agent.subagents import SubAgentEnum
-from agent.hitl import default_allowed_decisions, default_description_callable
-from agent.prompts import AGENT_PROMPT_FILE_MANAGER, AGENT_DESCRIPTION_FILE_MANAGER
 from agent.memory import AppAgentContext
-from agent.middleware import SubTaskAgent, FilesystemMiddleware, HumanInTheLoopMiddleware
+from agent.middleware import (
+    FilesystemMiddleware,
+    HumanInTheLoopMiddleware,
+    SubTaskAgent,
+)
+from agent.prompts import AGENT_DESCRIPTION_FILE_MANAGER, AGENT_PROMPT_FILE_MANAGER
+from agent.subagents import SubAgentEnum
+
 
 class FileManagerAgent(SubTaskAgent):
 
@@ -23,11 +30,11 @@ class FileManagerAgent(SubTaskAgent):
                 FilesystemMiddleware(isolate_by_user_id=True),
                 HumanInTheLoopMiddleware[AgentState[Any], AppAgentContext, Any](
                     interrupt_on={
-                        "write_file": {
+                        ACTION_WRITE_FILE: {
                             # 可选的审批
                             "allowed_decisions": default_allowed_decisions,
                             # 审批描述
-                            "description": default_description_callable
+                            "description": default_markdown_description_callable
                         },
                         "read_file": {
                             # 可选的审批
