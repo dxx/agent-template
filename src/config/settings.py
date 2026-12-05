@@ -1,4 +1,5 @@
 import os
+import threading
 from functools import lru_cache
 
 from pydantic import Field
@@ -52,14 +53,32 @@ class Settings(BaseSettings):
         env_file=[PROJECT_ROOT / ".env", PROJECT_ROOT / f".env.{_app_env}"],
         env_file_encoding="utf-8",
         extra="ignore",
+        frozen=True,
     )
 
 
+# 当前生效的配置版本号，每次 reload 递增，作为 lru_cache 的缓存键
+_settings_version = 0
+
+# 串行化 reload，避免并发 reload 互相覆盖版本号
+_reload_lock = threading.Lock()
+
+
 @lru_cache
+def _load_settings(version: int) -> Settings:
+    return Settings(app_env=_app_env)  # type: ignore[call-issue]
+
+
 def get_settings() -> Settings:
-    return Settings(app_env=_app_env) # type: ignore[call-issue]
+    return _load_settings(_settings_version)
 
 
 def reload_settings() -> Settings:
-    get_settings.cache_clear()
-    return get_settings()
+    global _settings_version
+
+    with _reload_lock:
+        new_version = _settings_version + 1
+        # 先构建成功再切换版本号：构建失败会抛异常，旧配置继续生效，运行时不受影响
+        new_settings = _load_settings(new_version)
+        _settings_version = new_version
+        return new_settings
