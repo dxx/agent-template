@@ -14,7 +14,6 @@ from agent.memory import (
 from agent.memory.namespace import ns
 from agent.middleware import (
     RouteAgentMiddleware,
-    RouteTaskAgent,
     SummarizationMiddleware,
     SystemTimeMiddleware,
     ToolCallsPatchMiddleware,
@@ -28,10 +27,12 @@ from agent.router.research import ResearchAgent
 from agent.router.review import ReviewAgent
 from agent.router.writing import WritingAgent
 
-_router_agent = None
+
+_router_agent: CompiledStateGraph[AgentState, AppAgentContext, Any, Any] | None = None
 _router_agent_lock = asyncio.Lock()
 
 _message_record_middleware: MessageRecordMiddleware | None = None
+
 
 _route_task_agents = [
     WritingAgent(),
@@ -40,6 +41,7 @@ _route_task_agents = [
     GreetingAgent(),
     FileManagerAgent(),
 ]
+
 
 for _agent in _route_task_agents:
     task_agent_holder.register(_agent)

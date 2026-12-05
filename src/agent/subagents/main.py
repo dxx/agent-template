@@ -29,7 +29,7 @@ from agent.subagents.greeting import GreetingAgent
 from agent.subagents.user import UserAgent
 
 
-_main_agent = None
+_main_agent: CompiledStateGraph[AppAgentState, AppAgentContext, Any, Any] | None = None
 _main_agent_lock = asyncio.Lock()
 
 _message_record_middleware: MessageRecordMiddleware | None = None
