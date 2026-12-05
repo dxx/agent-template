@@ -89,12 +89,19 @@ from config import get_settings
 settings = get_settings()
 ```
 
-`get_settings()` 使用 `lru_cache` 缓存配置对象，避免重复解析环境变量和配置文件。
+`get_settings()` 使用 `lru_cache` 缓存配置对象，避免重复解析环境变量和配置文件。缓存键为当前配置版本号，版本号在 `reload_settings()` 成功构建新配置后递增。
 
 ```python
+_settings_version = 0
+
+
 @lru_cache
-def get_settings() -> Settings:
+def _load_settings(version: int) -> Settings:
     return Settings(app_env=_app_env)
+
+
+def get_settings() -> Settings:
+    return _load_settings(_settings_version)
 ```
 
 如需重新加载配置，可以调用：
@@ -104,6 +111,8 @@ from config.settings import reload_settings
 
 settings = reload_settings()
 ```
+
+`reload_settings()` 会先构建新配置，构建成功后才切换版本号。若新配置不合法会直接抛出校验异常，旧配置继续生效，不会影响正在运行的服务。配置对象是冻结的（`frozen=True`），避免运行期被意外修改。reload 操作由锁串行化，并发调用时按顺序依次生效。
 
 ## 应用配置
 
@@ -338,6 +347,7 @@ OPENAI_MODEL=qwen-plus
 - `APP_ENV` 会影响加载的环境文件名称
 - `.env.{APP_ENV}` 可以覆盖 `.env` 中的同名配置
 - `get_settings()` 有缓存，运行时修改环境变量后需要调用 `reload_settings()` 才能重新读取
+- `reload_settings()` 只在当前进程内生效，多进程部署时各进程配置互不一致
 - `OPENAI_PROVIDER` 会影响不同模型提供商的额外请求参数
 - `OPENAI_PROVIDER` 取值非法时，应用启动会失败，请检查配置是否拼写错误
 - `MEMORY_BACKEND` 决定记忆存储后端，取值非法时应用启动会失败
