@@ -30,7 +30,13 @@ agent-template/
 │   │   │   ├── review.py       # 审核代理
 │   │   │   ├── greeting.py     # 问候代理
 │   │   │   ├── user.py         # 用户代理
-│   │   │   └── agent_enum.py   # 子代理枚举
+│   │   │   ├── agent_enum.py   # 子代理枚举
+│   │   │   └── permission/     # 带权限的子代理体系（与常规体系并行）
+│   │   │       ├── main.py         # 带权限的主 Agent 创建函数
+│   │   │       ├── file_manager.py # 带权限的文件管理代理
+│   │   │       ├── research.py     # 带权限的研究代理
+│   │   │       ├── greeting.py     # 带权限的问候代理
+│   │   │       └── user.py         # 带权限的用户代理
 │   │   ├── router/             # 路由代理模块
 │   │   │   ├── agent.py        # 路由模式主 Agent 创建函数
 │   │   │   ├── hold.py         # 任务代理注册表
@@ -38,7 +44,19 @@ agent-template/
 │   │   │   ├── research.py     # 路由研究代理
 │   │   │   ├── writing.py      # 路由写作代理
 │   │   │   ├── review.py       # 路由审核代理
-│   │   │   └── greeting.py     # 路由问候代理
+│   │   │   ├── greeting.py     # 路由问候代理
+│   │   │   └── permission/     # 带权限的路由代理体系（与常规体系并行）
+│   │   │       ├── main.py         # 带权限的路由主 Agent 创建函数
+│   │   │       ├── file_manager.py # 带权限的路由文件管理代理
+│   │   │       ├── research.py     # 带权限的路由研究代理
+│   │   │       ├── writing.py      # 带权限的路由写作代理
+│   │   │       ├── review.py       # 带权限的路由审核代理
+│   │   │       ├── greeting.py     # 带权限的路由问候代理
+│   │   │       └── user.py         # 带权限的路由用户代理
+│   │   ├── permission/         # 权限模型
+│   │   │   ├── roles.py        # 角色解析（支持多角色取并集）
+│   │   │   ├── tools.py        # 工具权限表（角色 → 权限标识 → 工具名）
+│   │   │   └── agents.py       # 子代理权限表（sub-agent 与 router 各一张）
 │   │   ├── hitl/               # 人工介入模块
 │   │   │   └── approve.py      # 审批内容生成
 │   │   ├── llm/                # LLM 模型封装
@@ -52,8 +70,10 @@ agent-template/
 │   │   │       ├── skills.py   # Skills 支持
 │   │   │       ├── subagents.py           # 子代理支持
 │   │   │       ├── router_agent.py        # 路由代理支持
+│   │   │       ├── task_agent.py          # 任务代理基类与代理权限策略
 │   │   │       ├── tool_calls_patch.py    # 工具调用检查
 │   │   │       ├── tool_error_handling.py # 工具调用错误处理
+│   │   │       ├── tool_permission.py     # 工具权限控制
 │   │   │       └── mcp_client.py          # MCP Client 中间件
 │   │   ├── memory/             # 状态管理
 │   │   │   ├── accessor.py     # Checkpointer/Store 入口
@@ -75,9 +95,12 @@ agent-template/
 │   │   │   ├── health.py       # 健康检查路由
 │   │   │   ├── chat.py         # 对话路由
 │   │   │   ├── router_chat.py # 路由 Agent 对话路由
+│   │   │   ├── permission_chat.py       # 带权限的对话路由
+│   │   │   ├── router_permission_chat.py # 带权限的路由对话路由
 │   │   │   └── message.py      # 消息管理路由
 │   │   ├── middleware/         # 中间件
 │   │   │   ├── auth.py         # 认证中间件
+│   │   │   ├── permission.py   # 权限中间件（解析角色并注入权限）
 │   │   │   └── chat.py         # 对话状态中间件
 │   │   ├── schemas/            # 数据模型
 │   │   │   ├── chat.py         # 对话相关模型
@@ -88,6 +111,8 @@ agent-template/
 │   │   ├── service/            # 服务层
 │   │   │   ├── chat_service.py # 对话服务
 │   │   │   ├── router_chat_service.py # 路由 Agent 对话服务
+│   │   │   ├── permission_chat_service.py       # 带权限的对话服务
+│   │   │   ├── router_permission_chat_service.py # 带权限的路由对话服务
 │   │   │   └── message_service.py # 消息服务
 │   ├── session/                # 会话管理
 │   │   ├── __init__.py
@@ -107,8 +132,15 @@ agent-template/
 │           └── references/
 │               └── greeting.md
 ├── tests/
-│   ├── chat_api.http           # 对话 API 测试文件
-│   └── message_api.http        # 消息 API 测试文件
+│   ├── chat_api.http                # 子代理模式对话 API 测试
+│   ├── router_chat_api.http         # 路由模式对话 API 测试
+│   ├── permission_chat_api.http     # 带权限的对话 API 测试
+│   ├── router_permission_chat_api.http # 带权限的路由对话 API 测试
+│   ├── human-in-the-loop.http       # 人工介入 API 测试
+│   ├── mcp.http                     # MCP 工具 API 测试
+│   ├── message_api.http             # 消息管理 API 测试
+│   ├── multimodal_api.http          # 多模态 API 测试
+│   └── skills_api.http              # 技能 API 测试
 ├── pyproject.toml              # 项目配置
 ├── .env.example                # 环境变量示例
 ├── .env                        # 公共环境变量
@@ -133,7 +165,7 @@ agent-template/
   - `get_store()`: 获取当前 store，按 `MEMORY_BACKEND` 返回 Postgres 或内存实现
   - `init_checkpointer()` / `close_checkpointer()`: 按需初始化和关闭 Postgres Checkpointer 连接池
   - `init_store()` / `close_store()`: 按需初始化和关闭 Postgres Store 连接池
-- `AppAgentContext`: 用户上下文，包含 `user_id`、`agents`（指定的任务代理，为空时由路由模型自动选择）
+- `AppAgentContext`: 用户上下文，包含 `user_id`、`agents`（指定的任务代理，为空时由路由模型自动选择）、`permission_tools`（允许使用的工具名集合）、`permission_agents`（允许调用的子代理名集合），后两者为 `None` 表示不限制
 - `AppAgentState`: Agent 状态，继承自 `AgentState`，包含 `sub_agent_calls` 记录调用的子代理
 - `RouterState`: 路由代理状态，包含 `query`、`target_agents`、`routers`、`router`、`results` 和 `final_result`
 - 默认使用内存存储 (`InMemorySaver` 和 `InMemoryStore`)，通过 `MEMORY_BACKEND=postgres` 切换为 PostgreSQL
@@ -150,9 +182,16 @@ agent-template/
 | `ToolErrorHandlingMiddleware` | 工具调用错误时返回 ToolMessage，让 agent 继续运行 |
 | `HumanInTheLoopMiddleware` | 人工介入，支持 approve/reject 决策 |
 | `MCPClientMiddleware` | MCP Client 中间件，连接 MCP Server 并动态注入工具 |
+| `ToolPermissionMiddleware` | 工具权限控制，把无权使用的工具从模型可见列表移除，并在执行前兜底校验 |
 | `FilesystemMiddleware` | 本地系统文件，提供本地文件操作工具 |
 | `MessageRecordMiddleware` | 记录用户和 Agent 的对话消息 |
 | `SystemTimeMiddleware` | 动态注入系统当前时间到提示词，帮助 Agent 准确回答时间相关问题 |
+
+**权限模型** (`agent/permission/`):
+- `roles.py`: 角色解析 `parse_roles()`，支持请求头 `user-role` 逗号分隔的多个角色，各角色权限取并集
+- `tools.py`: 工具权限表，`ROLE_PERMISSIONS`（角色 → 权限标识）与 `PERMISSION_TOOLS`（权限标识 → 工具名，支持 `prefix*` 通配符）
+- `agents.py`: 子代理权限表，sub-agent 体系与 router 体系各一张，解析出允许调用的代理名集合
+- 权限随请求上下文传递（`AppAgentContext.permission_tools` / `permission_agents`），不使用全局变量
 
 **子代理系统** (`subagents/`):
 
@@ -164,6 +203,8 @@ agent-template/
 | `ReviewAgent` | 审核文本并提供改进建议 |
 | `GreetingAgent` | 处理问候和基础交互 |
 | `UserAgent` | 用户相关操作代理 |
+
+- `permission/`: 带权限的并行体系，主 Agent 用 `SubAgentMiddleware(agent_permission=...)` 控制可调度的子代理
 
 **路由代理系统** (`router/`):
 
@@ -177,6 +218,7 @@ agent-template/
 
 - `hold.py`: 任务代理注册表 `TaskAgentHolder`，供路由图注册、`/router/chat/agents` 接口查询和指定代理名称校验
 - 指定任务代理：调用方通过 `AppAgentContext.agents` 或请求体 `agents` 字段指定，指定后跳过路由模型的路由判断
+- `permission/`: 带权限的并行体系，路由用 `RouteAgentMiddleware(agent_permission=...)` 控制可选的任务代理
 
 **人工介入模块** (`hitl/`):
 - `approve.py`: 审批内容生成，将工具调用转换为用户可读的审批信息
@@ -216,6 +258,8 @@ agent-template/
 | `/chat/stream` | POST | SSE 流式对话（需认证） |
 | `/router/chat/stream` | POST | SSE 路由 Agent 流式对话（需认证） |
 | `/router/chat/agents` | GET | 获取路由可调用的代理列表（需认证） |
+| `/permission/chat/stream` | POST | SSE 流式对话（带权限，角色来自 `user-role` 头） |
+| `/router/permission/chat/stream` | POST | SSE 路由 Agent 流式对话（带权限，角色来自 `user-role` 头） |
 | `/message/chat/create` | POST | 创建新对话 |
 | `/message/all` | GET | 获取用户所有对话 |
 | `/message/chat/{chat_id}` | GET | 获取指定对话的消息列表 |
@@ -225,6 +269,7 @@ agent-template/
 **中间件** (`middleware/`):
 - `AuthMiddleware`: 基于请求头认证，公开路径白名单: `/docs`, `/openapi.json`, `/health`, `/test/chat/stream`, `/test/router/chat/stream`
 - `ChatMiddleware`: 对话状态中间件，从请求中提取 `user_id` 和 `chat_id` 校验 `chat_id`
+- `PermissionMiddleware`: 权限中间件，对带权限的路径解析 `user-role` 头，把工具权限与代理权限写入请求状态
 
 
 ## 环境配置
@@ -305,6 +350,38 @@ agent-template/
 2. 返回审批请求给前端（`msg_type=approve`）
 3. 用户提交决策（`approve`/`reject`）
 4. 处理决策后继续或返回错误
+
+## 权限控制
+
+权限只作用于带权限的接口（`/permission/chat/stream`、`/router/permission/chat/stream`），常规接口不受影响。
+
+角色来自请求头 `user-role`，支持逗号分隔的多个角色（如 `reader,writer`），各角色权限取**并集**：
+
+```text
+请求头 user-role: writer
+    ↓
+PermissionMiddleware   →  按角色解析出工具名集合与代理名集合
+    ↓
+AppState.permission_tools / permission_agents
+    ↓
+AppAgentContext.permission_tools / permission_agents
+    ↓
+ToolPermissionMiddleware（工具权限）
+SubAgentMiddleware / RouteAgentMiddleware（代理权限）
+```
+
+控制分两层，缺一不可：
+
+| | 「模型看不到」 | 「调用前兜底」 |
+| --- | --- | --- |
+| 工具权限 | 从 `request.tools` 移除无权工具 | `wrap_tool_call` 校验工具名 |
+| 代理权限（sub-agent） | 改写 `task` 工具描述里的代理清单 | `task` 工具函数内部校验 `agent_name` |
+| 代理权限（router） | 按权限生成路由提示词里的代理清单 | 过滤路由结果 + 调用代理前再判一次 |
+
+- 工具权限与人工审批共存时，HITL 的 `when` 复用**同一个权限中间件实例**的 `is_permitted`，避免「无权限却弹审批」或「审批放行但被强制点拒绝」的分叉
+- 权限随请求上下文传递，主 Agent 是全局单例，不能用全局变量保存
+
+详见：[工具权限](./tool-permission.md)、[sub-agent 模式的 agent 权限](./subagent-permission.md)、[router 模式的 agent 权限](./router-permission.md)
 
 ## 技能系统
 

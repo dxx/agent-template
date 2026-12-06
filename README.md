@@ -111,6 +111,9 @@ docker run -d --name agent-template --volume "$PWD/logs:/app/logs" -p 8000:8000 
 - [MCP](./docs/mcp.md)
 - [多模态](./docs/multimodal.md)
 - [历史消息](./docs/message.md)
+- [工具权限](./docs/tool-permission.md)
+- [sub-agent 模式的 agent 权限](./docs/subagent-permission.md)
+- [router 模式的 agent 权限](./docs/router-permission.md)
 
 ## 前端
 
