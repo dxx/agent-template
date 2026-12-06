@@ -1,0 +1,72 @@
+### 创建新对话（拿到 chat-id 后填入下面请求）
+POST http://localhost:8000/message/chat/create
+user-token: user_123
+
+### 权限对话 - writer 角色写文件（会触发审批）
+POST http://localhost:8000/permission/chat/stream
+Content-Type: application/json
+Connection: keep-alive
+user-token: user_123
+user-role: writer
+chat-id: chat_8ce9ee0c-a8ab-4b62-b160-7423ffb491b8
+
+{
+  "content": "将 hello 写入文件 hello.txt"
+}
+
+### 权限对话 - 审批（decision_id 取上一个请求返回的中断 id）
+POST http://localhost:8000/permission/chat/stream
+Content-Type: application/json
+Connection: keep-alive
+user-token: user_123
+user-role: writer
+chat-id: chat_8ce9ee0c-a8ab-4b62-b160-7423ffb491b8
+
+{
+  "msg_type": "decision",
+  "decision": {
+    "decision_id": "e10680c3e000fef2cf34f90b3d7547af",
+    "items": [
+      {
+        "decision_type": "approve",
+        "description": "同意"
+      }
+    ]
+  }
+}
+
+### 权限对话 - reader 角色（无写权限，写文件工具不可见）
+POST http://localhost:8000/permission/chat/stream
+Content-Type: application/json
+Connection: keep-alive
+user-token: user_123
+user-role: reader
+chat-id: chat_8ce9ee0c-a8ab-4b62-b160-7423ffb491b8
+
+{
+  "content": "将 hello 写入文件 hello.txt"
+}
+
+### 权限对话 - writer 角色保存用户信息
+POST http://localhost:8000/permission/chat/stream
+Content-Type: application/json
+Connection: keep-alive
+user-token: user_123
+user-role: writer
+chat-id: chat_8ce9ee0c-a8ab-4b62-b160-7423ffb491b8
+
+{
+  "content": "我叫 Alice，我的邮箱是 alice@example.com，爱好学习、写代码"
+}
+
+### 权限对话 - 研究（需要 mcp:arxiv 权限）
+POST http://localhost:8000/permission/chat/stream
+Content-Type: application/json
+Connection: keep-alive
+user-token: user_123
+user-role: researcher
+chat-id: chat_8ce9ee0c-a8ab-4b62-b160-7423ffb491b8
+
+{
+  "content": "帮我搜索关于 Agent 的论文"
+}
