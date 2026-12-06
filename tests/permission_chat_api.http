@@ -70,3 +70,27 @@ chat-id: chat_8ce9ee0c-a8ab-4b62-b160-7423ffb491b8
 {
   "content": "帮我搜索关于 Agent 的论文"
 }
+
+### 权限对话 - 多角色（reader,researcher，权限取并集：可读文件 + 可用 arxiv 工具）
+POST http://localhost:8000/permission/chat/stream
+Content-Type: application/json
+Connection: keep-alive
+user-token: user_123
+user-role: reader,researcher
+chat-id: chat_8ce9ee0c-a8ab-4b62-b160-7423ffb491b8
+
+{
+  "content": "读取 hello.txt 并搜索关于 Agent 的论文"
+}
+
+### 权限对话 - guest 角色（无任何 agent 权限，task 工具不可见）
+POST http://localhost:8000/permission/chat/stream
+Content-Type: application/json
+Connection: keep-alive
+user-token: user_123
+user-role: guest
+chat-id: chat_8ce9ee0c-a8ab-4b62-b160-7423ffb491b8
+
+{
+  "content": "帮我写一份关于 Agent 的介绍"
+}

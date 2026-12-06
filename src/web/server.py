@@ -22,6 +22,7 @@ from web.api import (
     message_router,
     permission_chat_router,
     router_chat_router,
+    router_permission_chat_router,
 )
 from web.middleware import AuthMiddleware, ChatMiddleware, PermissionMiddleware
 from web.schemas import CODE_ERROR, CODE_VALIDATION_ERROR, ApiResult
@@ -167,3 +168,4 @@ app.include_router(main_chat_router)
 app.include_router(router_chat_router)
 app.include_router(message_router)
 app.include_router(permission_chat_router)
+app.include_router(router_permission_chat_router)

@@ -1,0 +1,185 @@
+### 创建新对话（拿到 chat-id 后填入下面请求）
+POST http://localhost:8000/message/chat/create
+user-token: user_123
+
+### 路由权限对话 - writer 角色
+### 可用代理：writing / file_manager / greeting
+### 不可见：research / review / user
+POST http://localhost:8000/router/permission/chat/stream
+Content-Type: application/json
+Connection: keep-alive
+user-token: user_123
+user-role: writer
+chat-id: chat_8ce9ee0c-a8ab-4b62-b160-7423ffb491b8
+
+{
+  "content": "帮我写一段关于 Agent 的介绍"
+}
+
+### 路由权限对话 - reader 角色
+### 可用代理：file_manager / greeting / review
+### 不可见：writing / research / user
+### 提问需要写文件的内容：write_file 工具不可见，模型应直接说明无法写文件
+POST http://localhost:8000/router/permission/chat/stream
+Content-Type: application/json
+Connection: keep-alive
+user-token: user_123
+user-role: reader
+chat-id: chat_8ce9ee0c-a8ab-4b62-b160-7423ffb491b8
+
+{
+  "content": "把 hello 写入文件 hello.txt"
+}
+
+### 路由权限对话 - researcher 角色
+### 可用代理：research / greeting
+### 不可见：writing / review / file_manager / user
+### 提问写作类需求：路由提示词里没有 writing，模型应走不到 writing 代理
+POST http://localhost:8000/router/permission/chat/stream
+Content-Type: application/json
+Connection: keep-alive
+user-token: user_123
+user-role: researcher
+chat-id: chat_8ce9ee0c-a8ab-4b62-b160-7423ffb491b8
+
+{
+  "content": "帮我写一段关于 Agent 的介绍"
+}
+
+### 路由权限对话 - reviewer 角色
+### 可用代理：review / greeting
+POST http://localhost:8000/router/permission/chat/stream
+Content-Type: application/json
+Connection: keep-alive
+user-token: user_123
+user-role: reviewer
+chat-id: chat_8ce9ee0c-a8ab-4b62-b160-7423ffb491b8
+
+{
+  "content": "帮我审核这段代码：def add(a, b): return a + b"
+}
+
+### 路由权限对话 - guest 角色
+### 无任何代理权限：路由提示词里的代理清单为空
+POST http://localhost:8000/router/permission/chat/stream
+Content-Type: application/json
+Connection: keep-alive
+user-token: user_123
+user-role: guest
+chat-id: chat_8ce9ee0c-a8ab-4b62-b160-7423ffb491b8
+
+{
+  "content": "你好啊"
+}
+
+### 路由权限对话 - 未带 user-role 头
+### 按 guest 处理（最小权限）
+POST http://localhost:8000/router/permission/chat/stream
+Content-Type: application/json
+Connection: keep-alive
+user-token: user_123
+chat-id: chat_8ce9ee0c-a8ab-4b62-b160-7423ffb491b8
+
+{
+  "content": "你好啊"
+}
+
+### 路由权限对话 - 指定有权代理（跳过路由模型判断）
+POST http://localhost:8000/router/permission/chat/stream
+Content-Type: application/json
+Connection: keep-alive
+user-token: user_123
+user-role: writer
+chat-id: chat_8ce9ee0c-a8ab-4b62-b160-7423ffb491b8
+
+{
+  "content": "写一首关于 Agent 的诗，要求 20 字以内",
+  "agents": [
+    {"name": "writing", "query": "写一首关于 Agent 的诗，要求 20 字以内"}
+  ]
+}
+
+### 路由权限对话 - 指定无权代理（research）
+### 无权的代理会被过滤掉，不会调用；代理名未注册则返回错误提示
+POST http://localhost:8000/router/permission/chat/stream
+Content-Type: application/json
+Connection: keep-alive
+user-token: user_123
+user-role: writer
+chat-id: chat_8ce9ee0c-a8ab-4b62-b160-7423ffb491b8
+
+{
+  "content": "查一下最新的论文",
+  "agents": [
+    {"name": "research", "query": "搜索关于 Agent 的论文"}
+  ]
+}
+
+### 路由权限对话 - 指定不存在的代理
+### 返回错误：未知的代理
+POST http://localhost:8000/router/permission/chat/stream
+Content-Type: application/json
+Connection: keep-alive
+user-token: user_123
+user-role: writer
+chat-id: chat_8ce9ee0c-a8ab-4b62-b160-7423ffb491b8
+
+{
+  "content": "随便做点什么",
+  "agents": [
+    {"name": "not_exist", "query": "做点什么"}
+  ]
+}
+
+### 路由权限对话 - writer 角色写文件（会触发审批）
+### 可用代理含 file_manager，其 write_file 需要审批
+POST http://localhost:8000/router/permission/chat/stream
+Content-Type: application/json
+Connection: keep-alive
+user-token: user_123
+user-role: writer
+chat-id: chat_b5392f10-3a57-43cd-96ce-0d3cafecd999
+
+{
+  "content": "把 hello 写入文件 hello.txt",
+  "agents": [
+    {"name": "file_manager", "query": "把 hello 写入文件 hello.txt"}
+  ]
+}
+
+### 路由权限对话 - 审批（decision_id 取上一个请求返回的中断 id）
+POST http://localhost:8000/router/permission/chat/stream
+Content-Type: application/json
+Connection: keep-alive
+user-token: user_123
+user-role: writer
+chat-id: chat_8ce9ee0c-a8ab-4b62-b160-7423ffb491b8
+
+{
+  "msg_type": "decision",
+  "decision": {
+    "decision_id": "e10680c3e000fef2cf34f90b3d7547af",
+    "items": [
+      {
+        "decision_type": "approve",
+        "description": "同意"
+      }
+    ]
+  }
+}
+
+### 路由权限对话 - writer 角色保存用户信息（需要 user 代理权限，writer 无权）
+### 无权代理被过滤，不会调用 user 代理
+POST http://localhost:8000/router/permission/chat/stream
+Content-Type: application/json
+Connection: keep-alive
+user-token: user_123
+user-role: writer
+chat-id: chat_b5277a05-b703-4d83-abc2-cb2d35ca486b
+
+{
+  "content": "@user 保存用户信息：我叫 Alice，邮箱 alice@example.com",
+  "agents": [
+    {"name": "user", "query": "保存用户信息：我叫 Alice，邮箱 alice@example.com"}
+  ]
+}

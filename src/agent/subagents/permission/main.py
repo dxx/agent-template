@@ -36,6 +36,7 @@ from agent.middleware import (
     ToolCallsPatchMiddleware,
     ToolErrorHandlingMiddleware,
 )
+from agent.middleware.prebuild.task_agent import AgentPermissionPolicy
 from agent.prompts import AGENT_PROMPT_MAIN
 from agent.subagents.permission.file_manager import PermissionFileManagerAgent
 from agent.subagents.permission.greeting import PermissionGreetingAgent
@@ -92,7 +93,9 @@ def create_permission_main_agent() -> CompiledStateGraph[
         store=store,
         middleware=[
             SubAgentMiddleware(
-                sub_agents=sub_agents
+                sub_agents=sub_agents,
+                # 代理权限：可见清单按权限过滤，调用前兜底校验
+                agent_permission=AgentPermissionPolicy(),
             ),
             # 注入系统当前时间提示词
             SystemTimeMiddleware(),

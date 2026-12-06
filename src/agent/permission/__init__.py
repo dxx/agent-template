@@ -1,10 +1,12 @@
-"""工具访问权限。
+"""访问权限。
 
 权限通过运行上下文（`AppAgentContext`）传递，不使用全局变量保存「当前用户权限」
 ——主 Agent 是全局单例，并发请求会互相串号。
 
-权限模型分两层：
+权限分两类，各自一张角色表：
 
-- **工具 → 权限标识**：声明某个工具需要什么权限，如 `write_file` 需要 `fs:write`
-- **用户 → 权限集合**：由角色解析得到，放在运行上下文里
+- **工具权限**（`agent.permission.tools`）：角色 → 权限标识 → 工具名集合，
+  由 `ToolPermissionMiddleware` 落实
+- **代理权限**（`agent.permission.agents`）：角色 → 代理名集合，
+  由 `SubAgentMiddleware` / `RouteAgentMiddleware` 落实
 """

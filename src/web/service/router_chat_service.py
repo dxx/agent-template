@@ -102,7 +102,7 @@ async def router_chat_response(
                         yield ChatResponse(
                             msg_id=str(uuid.uuid4()),
                             msg_type=ResponseMsgTypeEnum.PROCESS,
-                            content="路由到 " + "、".join(router.name for router in routers),
+                            content="路由到 " + "、".join(router["name"] for router in routers),
                         )
                         _log_state(state)
                     else:

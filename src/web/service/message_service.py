@@ -1,9 +1,9 @@
-from agent.subagents import (
+from agent.memory import (
     get_checkpointer,
     get_store,
-    get_message_record_middleware,
 )
 from agent.memory.namespace import ns
+from agent.subagents import get_message_record_middleware
 from agent.middleware.message_record import MessageRecord
 from session import format_thread_id, generate_chat_id
 from web.schemas import Message, MessageResponse

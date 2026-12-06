@@ -11,6 +11,7 @@ _NEED_CHAT_ID_PATHS = [
     "/chat/stream",
     "/router/chat/stream",
     "/permission/chat/stream",
+    "/router/permission/chat/stream",
 ]
 
 

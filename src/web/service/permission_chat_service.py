@@ -45,7 +45,8 @@ async def permission_chat_response(
     """带工具权限的流式对话。
 
     Args:
-        app_state: 请求状态。`permission_tools` 为当前用户可用的工具名集合。
+        app_state: 请求状态。`permission_tools` 为当前用户可用的工具名集合，
+            `permission_agents` 为当前用户可调用的代理名集合。
         request: 对话请求。
     """
 
@@ -68,6 +69,11 @@ async def permission_chat_response(
         permission_tools=(
             frozenset(app_state.permission_tools)
             if app_state.permission_tools is not None
+            else None
+        ),
+        permission_agents=(
+            frozenset(app_state.permission_agents)
+            if app_state.permission_agents is not None
             else None
         ),
     )
