@@ -1,23 +1,30 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request, status
-from fastapi.responses import PlainTextResponse
-from fastapi.exceptions import RequestValidationError
-from starlette.middleware.cors import CORSMiddleware
-from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from web.api import health_router, main_chat_router, router_chat_router, message_router
-from web.middleware import ChatMiddleware, AuthMiddleware
-from web.schemas import ApiResult, CODE_ERROR, CODE_VALIDATION_ERROR
-from exception import SystemException
-from config import get_settings
-from log import get_logger
+from fastapi import FastAPI, Request, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import PlainTextResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.middleware.cors import CORSMiddleware
+
 from agent.memory import (
-    init_checkpointer,
     close_checkpointer,
-    init_store,
     close_store,
+    init_checkpointer,
+    init_store,
 )
-from monitor import init_tracing, close_tracing, TracingMiddleware
+from config import get_settings
+from exception import SystemException
+from log import get_logger
+from monitor import TracingMiddleware, close_tracing, init_tracing
+from web.api import (
+    health_router,
+    main_chat_router,
+    message_router,
+    permission_chat_router,
+    router_chat_router,
+)
+from web.middleware import AuthMiddleware, ChatMiddleware, PermissionMiddleware
+from web.schemas import CODE_ERROR, CODE_VALIDATION_ERROR, ApiResult
 
 logger = get_logger(__name__)
 
@@ -143,6 +150,7 @@ async def global_exception_handler(request: Request, exc: Exception):
 
 # 先添加后执行
 app.add_middleware(ChatMiddleware)
+app.add_middleware(PermissionMiddleware)
 app.add_middleware(AuthMiddleware)
 # 在其它中间件之前创建 trace
 app.add_middleware(TracingMiddleware)
@@ -158,3 +166,4 @@ app.include_router(health_router)
 app.include_router(main_chat_router)
 app.include_router(router_chat_router)
 app.include_router(message_router)
+app.include_router(permission_chat_router)
