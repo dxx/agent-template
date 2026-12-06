@@ -9,7 +9,12 @@
 - **权限标识 → 工具名**：由 `PERMISSION_TOOLS` 声明某个权限对应哪些工具
 
 接口层按角色解析出工具名集合，写入上下文的 `permission_tools`。
+角色支持逗号分隔的多个角色，各角色权限取并集。
 """
+
+from collections.abc import Iterable
+
+from agent.permission.roles import parse_roles
 
 
 # 权限标识 → 工具名集合
@@ -36,16 +41,20 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
 }
 
 
-def resolve_permission_tools(role: str | None) -> frozenset[str]:
+def resolve_permission_tools(role: str | Iterable[str] | None) -> frozenset[str]:
     """按角色解析可用的工具名集合。
 
+    支持逗号分隔的多个角色（如 `reader,writer`），各角色的权限取并集。
+
     Args:
-        role: 角色名。None 或未知角色返回空集合（最小权限）。
+        role: 角色名或角色集合。None、空值或未知角色不带来任何权限（最小权限）。
 
     Returns:
         工具名集合。
     """
-    permissions = ROLE_PERMISSIONS.get(role or "guest", frozenset())
+    permissions: set[str] = set()
+    for name in parse_roles(role):
+        permissions.update(ROLE_PERMISSIONS.get(name, frozenset()))
 
     tools: set[str] = set()
     for permission in permissions:
