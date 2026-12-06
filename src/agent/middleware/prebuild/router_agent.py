@@ -28,11 +28,12 @@ from langgraph.types import Send
 from agent.memory.router_state import (
     AgentOutput,
     AgentTask,
-    RouterResult,
+    RouterResultModel,
     RouterState,
     RouteTask,
+    RouteTaskModel,
 )
-from agent.middleware.prebuild.task_agent import TaskAgent
+from agent.middleware.prebuild.task_agent import AgentPermissionPolicy, TaskAgent
 
 from log import get_logger
 
@@ -90,7 +91,7 @@ class RouteAgentMiddleware(AgentMiddleware[StateT, ContextT, ResponseT]):
     1. 向主 Agent 注册 `route` 工具
     2. 工具接收主 Agent 整理的 `query` 作为待处理任务内容
     3. 内部 `_RouteGraphAgent` 使用 `StateGraph` 执行 `router → call_agent → join`
-    4. `router` 节点用 LLM 生成结构化 `RouterResult`
+    4. `router` 节点用 LLM 生成结构化 `RouterResultModel`
     5. `call_agent` 节点根据路由结果调用一个或多个 `RouteTaskAgent`
     6. `join` 节点返回单个 `final_result`
 
@@ -108,6 +109,7 @@ class RouteAgentMiddleware(AgentMiddleware[StateT, ContextT, ResponseT]):
         context_schema: type[Any] | None = None,
         system_prompt: str | None = _ROUTER_SYSTEM_PROMPT,
         router_prompt: str = _ROUTER_PROMPT,
+        agent_permission: AgentPermissionPolicy | None = None,
     ):
         """初始化 Route Agent 中间件。
 
@@ -121,6 +123,8 @@ class RouteAgentMiddleware(AgentMiddleware[StateT, ContextT, ResponseT]):
             context_schema: 内部 StateGraph 的运行上下文结构。
             system_prompt: 注入主 Agent 系统提示词的工具使用说明。传入 `None` 时不注入。
             router_prompt: 路由模型提示词。不传时使用内置路由提示词。
+            agent_permission: 任务代理权限策略。传入时按权限过滤路由可见的代理清单，
+                并在调用前做兜底校验。为 `None` 时不做任何限制。
         """
         self.system_prompt = system_prompt
         self._router_agent = _RouteGraphAgent(
@@ -131,6 +135,7 @@ class RouteAgentMiddleware(AgentMiddleware[StateT, ContextT, ResponseT]):
             state_schema=state_schema,
             context_schema=context_schema,
             system_prompt=router_prompt,
+            agent_permission=agent_permission,
         )
         self.tools = [_create_router_tool(self._router_agent, _ROUTER_TOOL_NAME)]
 
@@ -172,17 +177,18 @@ class _RouteGraphAgent(TaskAgent):
         agents: Sequence[RouteTaskAgent],
         router_model: BaseChatModel,
         merge_model: BaseChatModel | None = None,
-        state_schema: type[RouterState] = RouterState,
+        state_schema: type[Any] = RouterState,
         context_schema: type[Any] | None = None,
         system_prompt: str = _ROUTER_PROMPT,
+        agent_permission: AgentPermissionPolicy | None = None,
     ):
         self._router_model = router_model
         self._merge_model = merge_model or router_model
-        self._json_output_parser = JsonOutputParser(pydantic_object=RouterResult)
+        self._json_output_parser = JsonOutputParser(pydantic_object=RouterResultModel)
         self._agents = self._build_agent_registry(agents)
-        self._system_prompt = system_prompt.format(
-            agents=self._format_agents(self._agents)
-        )
+        self._agent_permission = agent_permission
+        # 提示词模板保留未格式化状态：可见代理清单按请求权限动态生成
+        self._system_prompt_template = system_prompt
 
         logger.debug("Registry router agents: %s", self._agents)
 
@@ -219,26 +225,42 @@ class _RouteGraphAgent(TaskAgent):
 
         return graph.compile(name=name)
 
-    def _route(self, state: RouterState) -> dict[str, list[RouteTask]]:
+    def _route(
+        self, state: RouterState, config: RunnableConfig
+    ) -> dict[str, list[RouteTask]]:
+        context = self._get_runtime_context(config)
+
         if target_agents := state.get("target_agents"):
             # 已指定代理，跳过路由模型的路由判断
-            return {"routers": self._build_target_routers(target_agents, state["query"])}
+            return {
+                "routers": self._build_target_routers(
+                    target_agents, state["query"], context
+                )
+            }
 
         if not state["query"]:
             return {"routers": []}
 
         result = self._parse_router_result(
             self._router_model.invoke(
-                self._build_router_messages(state["query"]),
+                self._build_router_messages(state["query"], context),
                 config={"tags": ["nostream"], "metadata": {"source": self.get_name}},
             ).text
         )
-        return {"routers": self._filter_routers(result.routers)}
+        return {"routers": self._filter_routers(result.routers, context)}
 
-    async def _aroute(self, state: RouterState) -> dict[str, list[RouteTask]]:
+    async def _aroute(
+        self, state: RouterState, config: RunnableConfig
+    ) -> dict[str, list[RouteTask]]:
+        context = self._get_runtime_context(config)
+
         if target_agents := state.get("target_agents"):
             # 已指定代理，跳过路由模型的路由判断
-            return {"routers": self._build_target_routers(target_agents, state["query"])}
+            return {
+                "routers": self._build_target_routers(
+                    target_agents, state["query"], context
+                )
+            }
 
         if not state["query"]:
             return {"routers": []}
@@ -246,12 +268,12 @@ class _RouteGraphAgent(TaskAgent):
         result = self._parse_router_result(
             (
                 await self._router_model.ainvoke(
-                    self._build_router_messages(state["query"]),
+                    self._build_router_messages(state["query"], context),
                     config={"tags": ["nostream"], "metadata": {"source": self.get_name}},
                 )
             ).text
         )
-        return {"routers": self._filter_routers(result.routers)}
+        return {"routers": self._filter_routers(result.routers, context)}
 
     def _dispatch(self, state: RouterState) -> list[Send] | str:
         routers = state.get("routers", [])
@@ -275,15 +297,22 @@ class _RouteGraphAgent(TaskAgent):
         config: RunnableConfig
     ) -> dict[str, list[AgentOutput]]:
         router = self._get_current_router(state)
+        agent_name = router["name"]
 
-        logger.debug("Call agent %s with query: %s", router.name, router.query)
+        logger.debug("Call agent %s with query: %s", agent_name, router["query"])
 
-        agent = self._agents[router.name]
+        context = self._get_runtime_context(config)
+        if not self._is_agent_permitted(agent_name, context):
+            # 兜底：权限在路由阶段之后被收回时，跳过该代理
+            logger.warning("Skip agent %s: no permission", agent_name)
+            return {"results": []}
+
+        agent = self._agents[agent_name]
         result = agent.invoke(
             self._build_agent_input(state, router),
-            context=self._get_runtime_context(config),
+            context=context,
         )
-        return {"results": [self._build_agent_output(router.name, result)]}
+        return {"results": [self._build_agent_output(agent_name, result)]}
 
     async def _acall_agent(
         self,
@@ -291,15 +320,22 @@ class _RouteGraphAgent(TaskAgent):
         config: RunnableConfig,
     ) -> dict[str, list[AgentOutput]]:
         router = self._get_current_router(state)
+        agent_name = router["name"]
 
-        logger.debug("Call agent %s with query: %s", router.name, router.query)
+        logger.debug("Call agent %s with query: %s", agent_name, router["query"])
 
-        agent = self._agents[router.name]
+        context = self._get_runtime_context(config)
+        if not self._is_agent_permitted(agent_name, context):
+            # 兜底：权限在路由阶段之后被收回时，跳过该代理
+            logger.warning("Skip agent %s: no permission", agent_name)
+            return {"results": []}
+
+        agent = self._agents[agent_name]
         result = await agent.ainvoke(
             self._build_agent_input(state, router),
-            context=self._get_runtime_context(config),
+            context=context,
         )
-        return {"results": [self._build_agent_output(router.name, result)]}
+        return {"results": [self._build_agent_output(agent_name, result)]}
 
     def _join(self, state: RouterState) -> dict[str, Any]:
         results = state.get("results", [])
@@ -345,11 +381,13 @@ class _RouteGraphAgent(TaskAgent):
             HumanMessage(content="请合并以下多个代理的结果：\n\n" + self._join_text(results)),
         ]
 
-    def _build_router_messages(self, query: str) -> list[BaseMessage]:
+    def _build_router_messages(
+        self, query: str, context: Any = None
+    ) -> list[BaseMessage]:
         return [
             SystemMessage(
                 content=(
-                    self._system_prompt
+                    self._build_system_prompt(context)
                     + "\n\n"
                     + self._json_output_parser.get_format_instructions()
                 )
@@ -357,24 +395,61 @@ class _RouteGraphAgent(TaskAgent):
             HumanMessage(content=query),
         ]
 
-    def _parse_router_result(self, text: str) -> RouterResult:
-        parsed = self._json_output_parser.parse(text)
-        if isinstance(parsed, RouterResult):
-            return parsed
-        return RouterResult.model_validate(parsed)
+    def _build_system_prompt(self, context: Any = None) -> str:
+        """按权限生成路由提示词。只列出有权调用的代理。"""
 
-    def _filter_routers(self, routers: list[RouteTask]) -> list[RouteTask]:
-        return [router for router in routers if router.name in self._agents]
+        return self._system_prompt_template.format(
+            agents=self._format_agents(self._permitted_agents(context))
+        )
+
+    def _permitted_agents(self, context: Any = None) -> dict[str, RouteTaskAgent]:
+        """筛出有权调用的代理。"""
+
+        if self._agent_permission is None:
+            return self._agents
+
+        return {
+            name: agent
+            for name, agent in self._agents.items()
+            if self._agent_permission.is_permitted(name, context)
+        }
+
+    def _is_agent_permitted(self, agent_name: str, context: Any = None) -> bool:
+        if self._agent_permission is None:
+            return True
+        return self._agent_permission.is_permitted(agent_name, context)
+
+    def _parse_router_result(self, text: str) -> RouterResultModel:
+        parsed = self._json_output_parser.parse(text)
+        if isinstance(parsed, RouterResultModel):
+            return parsed
+        return RouterResultModel.model_validate(parsed)
+
+    def _filter_routers(
+        self, routers: list[RouteTaskModel], context: Any = None
+    ) -> list[RouteTask]:
+        """过滤路由结果：去掉不存在的代理和无权调用的代理。
+
+        模型解析出的 `RouteTaskModel` 转成 state 里用的 `RouteTask`（dict）。
+        """
+
+        return [
+            RouteTask(name=router.name, query=router.query)
+            for router in routers
+            if router.name in self._agents
+            and self._is_agent_permitted(router.name, context)
+        ]
 
     def _build_target_routers(
         self,
         target_agents: list[AgentTask],
         background: str,
+        context: Any = None,
     ) -> list[RouteTask]:
         """把指定的任务代理转换为路由结果。
 
         指定的 query 是分工指令，主 Agent 的 query 是共享背景，
-        两者合并后作为代理的任务内容。
+        两者合并后作为代理的任务内容。不存在或无权调用的代理会被过滤掉。
         """
 
         return [
@@ -383,12 +458,14 @@ class _RouteGraphAgent(TaskAgent):
                 query=_merge_task_context(background, target["query"]),
             )
             for target in target_agents
+            if target["name"] in self._agents
+            and self._is_agent_permitted(target["name"], context)
         ]
 
     def _build_agent_input(self, state: RouterState, router: RouteTask) -> dict[str, Any]:
         return {
             **state,
-            "messages": [{"role": "user", "content": router.query}],
+            "messages": [{"role": "user", "content": router["query"]}],
         }
 
     def _build_agent_output(self, source: str, result: Any) -> AgentOutput:

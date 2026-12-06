@@ -1,17 +1,20 @@
 from pydantic import BaseModel, Field
 from typing import Annotated, NotRequired, TypedDict
 
-class RouteTask(BaseModel):
-    """路由任务：一条路由决策，包含目标代理与分配给它的任务内容"""
+class RouteTaskModel(BaseModel):
+    """路由任务的模型形式。
+
+    只用于解析路由模型的结构化输出，不进 graph state。
+    """
 
     query: str = Field(description="代理处理的任务内容")
     name: str = Field(description="代理名称")
 
 
-class RouterResult(BaseModel):
+class RouterResultModel(BaseModel):
     """根据用户的输入内容，路由到特定的代理"""
 
-    routers: list[RouteTask] = Field(
+    routers: list[RouteTaskModel] = Field(
         default_factory=list,
         description="处理任务的子代理列表"
     )
@@ -37,6 +40,7 @@ class AgentOutput(TypedDict):
     source: str
     result: str
 
+
 def add_results(a: list[AgentOutput], b: list[AgentOutput]) -> list[AgentOutput]:
     """并发更新 results 时处理多个值
     当新值为空时，清空
@@ -45,6 +49,17 @@ def add_results(a: list[AgentOutput], b: list[AgentOutput]) -> list[AgentOutput]
     if not b:
         return []
     return a + b
+
+
+class RouteTask(TypedDict):
+    """路由任务。graph state 里保存的形式。"""
+
+    query: str
+    """代理处理的任务内容"""
+
+    name: str
+    """代理名称"""
+
 
 class RouterState(TypedDict):
     """路由状态"""

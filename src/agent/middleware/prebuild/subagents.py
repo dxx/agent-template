@@ -21,7 +21,7 @@ from langchain.agents.middleware.types import (
     StateT,
 )
 
-from agent.middleware.prebuild.task_agent import TaskAgent
+from agent.middleware.prebuild.task_agent import AgentPermissionPolicy, TaskAgent
 from log import get_logger
 
 logger = get_logger(__name__)
@@ -71,7 +71,9 @@ class SubAgentMiddleware(AgentMiddleware[StateT, ContextT, ResponseT]):
     def __init__(
             self,
             sub_agents: Sequence[SubTaskAgent],
-            system_prompt: str | None = _TASK_SYSTEM_PROMPT
+            system_prompt: str | None = _TASK_SYSTEM_PROMPT,
+            *,
+            agent_permission: AgentPermissionPolicy | None = None
         ):
         """初始化 Sub Agent 中间件。
 
@@ -80,10 +82,18 @@ class SubAgentMiddleware(AgentMiddleware[StateT, ContextT, ResponseT]):
                 `get_name()` 和 `get_description()`。
             system_prompt: 注入到模型系统提示词中的子代理使用说明。传入 `None` 时，
                 不追加子代理调度提示词，但仍会注册 `task` 工具。
+            agent_permission: 子代理权限策略。传入时按权限过滤可见的代理清单，
+                并在调用前做兜底校验。为 `None` 时不做任何限制。
         """
+        self.sub_agents = list(sub_agents)
         self.system_prompt = system_prompt
+        self.agent_permission = agent_permission
         self.tools = [
-            _create_task_tool(sub_agents, _TASK_TOOL_NAME)
+            _create_task_tool(
+                sub_agents,
+                _TASK_TOOL_NAME,
+                agent_permission=agent_permission,
+            )
         ]
 
     @override
@@ -93,6 +103,7 @@ class SubAgentMiddleware(AgentMiddleware[StateT, ContextT, ResponseT]):
         handler: Callable[[ModelRequest[ContextT]], ModelResponse[ResponseT]]
     ) -> ModelResponse[ResponseT]:
         override_request = self._build_overridden_request(request)
+        override_request = self._apply_agent_permission(override_request)
         return handler(override_request)
 
     @override
@@ -102,8 +113,9 @@ class SubAgentMiddleware(AgentMiddleware[StateT, ContextT, ResponseT]):
         handler: Callable[[ModelRequest[ContextT]], Awaitable[ModelResponse[ResponseT]]]
     ) -> ModelResponse[ResponseT]:
         override_request = self._build_overridden_request(request)
+        override_request = self._apply_agent_permission(override_request)
         return await handler(override_request)
-    
+
     def _build_overridden_request(self, request: ModelRequest[ContextT]) -> ModelRequest[ContextT]:
         if not self.system_prompt:
             return request
@@ -113,8 +125,89 @@ class SubAgentMiddleware(AgentMiddleware[StateT, ContextT, ResponseT]):
         new_system_message = SystemMessage(content_blocks=new_content)
         return request.override(system_message=new_system_message)
 
+    def _apply_agent_permission(
+        self, request: ModelRequest[ContextT]
+    ) -> ModelRequest[ContextT]:
+        """按权限裁剪 `task` 工具描述里的代理清单。
 
-def _create_task_tool(sub_agents: Sequence[SubTaskAgent], tool_name: str) -> StructuredTool:
+        模型只应看到有权调用的代理；一个都无权时直接移除 `task` 工具，
+        让模型连调度入口都看不到。
+        """
+
+        if self.agent_permission is None:
+            return request
+
+        context = request.runtime.context
+
+        permitted = [
+            sub_agent
+            for sub_agent in self.sub_agents
+            if self.agent_permission.is_permitted(sub_agent.get_name(), context)
+        ]
+
+        if not permitted:
+            return request.override(
+                tools=[
+                    tool
+                    for tool in request.tools
+                    if _get_tool_name(tool) != _TASK_TOOL_NAME
+                ]
+            )
+
+        description = build_task_tool_description(permitted)
+        return request.override(
+            tools=[
+                _with_tool_description(tool, description)
+                if _get_tool_name(tool) == _TASK_TOOL_NAME
+                else tool
+                for tool in request.tools
+            ]
+        )
+
+
+def build_task_tool_description(sub_agents: Sequence[SubTaskAgent]) -> str:
+    """生成 `task` 工具描述。
+
+    Args:
+        sub_agents: 出现在描述里的子代理列表。
+
+    Returns:
+        工具描述文本。
+    """
+
+    descriptions = [
+        f"- {sub_agent.get_name()}: {sub_agent.get_description()}"
+        for sub_agent in sub_agents
+    ]
+    return _TASK_TOOL_DESCRIPTION.format(
+        available_agents="\n".join(descriptions)
+    )
+
+
+def _get_tool_name(tool: Any) -> str:
+    """取工具名。工具可能是 `BaseTool`，也可能是字典形式的工具定义。"""
+
+    if isinstance(tool, dict):
+        return str(tool.get("name", ""))
+    return str(getattr(tool, "name", ""))
+
+
+def _with_tool_description(tool: Any, description: str) -> Any:
+    """替换工具描述。保留工具的其它定义。"""
+
+    if isinstance(tool, dict):
+        new_tool = dict(tool)
+        new_tool["description"] = description
+        return new_tool
+    return tool.model_copy(update={"description": description})
+
+
+def _create_task_tool(
+    sub_agents: Sequence[SubTaskAgent],
+    tool_name: str,
+    *,
+    agent_permission: AgentPermissionPolicy | None = None,
+) -> StructuredTool:
     """创建 Task 工具"""
 
     if not sub_agents:
@@ -126,13 +219,26 @@ def _create_task_tool(sub_agents: Sequence[SubTaskAgent], tool_name: str) -> Str
         """注册 SubTaskAgent"""
         agent_name = sub_agent.get_name()
         if agent_name in _subagent_registry:
-            raise ValueError(f"Duplicate agent: {name}")
+            raise ValueError(f"Duplicate agent: {agent_name}")
         _subagent_registry[agent_name] = sub_agent
 
     def _get_subagent(agent_name: str) -> SubTaskAgent:
         if agent_name not in _subagent_registry:
             raise ValueError(f"Unknown agent: {agent_name}")
         return _subagent_registry[agent_name]
+
+    def _check_permission(agent_name: str, runtime: ToolRuntime[Any, AgentState]) -> None:
+        """调用前兜底校验代理权限。
+
+        校验放在工具函数内部，异常会被主 Agent 的 `ToolErrorHandlingMiddleware`
+        转成错误消息返回给模型，模型可以据此改选其它代理。
+        """
+
+        if agent_permission is None:
+            return
+        if agent_permission.is_permitted(agent_name, runtime.context):
+            return
+        raise PermissionError(agent_permission.build_deny_message(agent_name))
     
     def task(
         agent_name: Annotated[str, "代理名称。必须是工具描述中的代理名称"],
@@ -143,6 +249,7 @@ def _create_task_tool(sub_agents: Sequence[SubTaskAgent], tool_name: str) -> Str
 
         logger.debug("Execute task subagent: %s, input: %s", agent_name, task_input)
 
+        _check_permission(agent_name, runtime)
         agent = _get_subagent(agent_name)
 
         inputs = _prepare_state(
@@ -183,6 +290,7 @@ def _create_task_tool(sub_agents: Sequence[SubTaskAgent], tool_name: str) -> Str
 
         logger.debug("Execute task subagent: %s, input: %s", agent_name, task_input)
 
+        _check_permission(agent_name, runtime)
         agent = _get_subagent(agent_name)
 
         inputs = _prepare_state(
@@ -214,20 +322,12 @@ def _create_task_tool(sub_agents: Sequence[SubTaskAgent], tool_name: str) -> Str
             }
         )
     
-    descriptions = []
-    
     for sub_agent in sub_agents:
         _register_subagent(sub_agent)
 
-        name = sub_agent.get_name()
-        description = sub_agent.get_description()
-        descriptions.append(f"- {name}: {description}")
-
-    tool_description = _TASK_TOOL_DESCRIPTION.format(
-        available_agents="\n".join(descriptions)
-    )
-
     logger.debug("Registry subagents: %s", _subagent_registry)
+
+    tool_description = build_task_tool_description(sub_agents)
 
     return StructuredTool.from_function(
         name=tool_name,

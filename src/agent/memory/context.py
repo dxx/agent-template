@@ -25,3 +25,9 @@ class AppAgentContext:
 
     见 `agent.permission.tools` 的权限模型。
     """
+
+    permission_agents: frozenset[str] | None = None
+    """允许调用的子 agent 名集合。None 表示不限制。
+
+    见 `agent.permission.agents` 的权限模型。
+    """
