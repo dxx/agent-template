@@ -1,6 +1,7 @@
 from agent.hitl.approval import (
     DecisionType,
     default_allowed_decisions,
+    hitl_allowed_decisions,
     default_markdown_description_callable,
     hitl_llm_description_callable,
 )
@@ -15,6 +16,7 @@ __all__ = [
     "DecisionType",
     "HITLDecision",
     "default_allowed_decisions",
+    "hitl_allowed_decisions",
     "default_markdown_description_callable",
     "hitl_interrupt",
     "hitl_llm_description_callable",

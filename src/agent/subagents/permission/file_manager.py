@@ -3,7 +3,7 @@ from typing import Any
 from langchain.agents import AgentState, create_agent
 from langchain.tools.tool_node import ToolCallRequest
 
-from agent.hitl import default_allowed_decisions, default_markdown_description_callable
+from agent.hitl import hitl_allowed_decisions, default_markdown_description_callable
 from agent.llm import create_chat_model
 from agent.memory import AppAgentContext
 from agent.middleware import (
@@ -59,14 +59,14 @@ class PermissionFileManagerAgent(SubTaskAgent):
                     interrupt_on={
                         "write_file": {
                             # 可选的审批
-                            "allowed_decisions": default_allowed_decisions,
+                            "allowed_decisions": hitl_allowed_decisions,
                             # 审批描述
                             "description": default_markdown_description_callable,
                             # 无权限时跳过审批，交给权限中间件拒绝
                             "when": _when_permitted,
                         },
                         "read_file": {
-                            "allowed_decisions": default_allowed_decisions,
+                            "allowed_decisions": hitl_allowed_decisions,
                             "description": "读取文件需要审批",
                             "when": _when_permitted,
                         },

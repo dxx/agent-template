@@ -34,7 +34,12 @@ DecisionType = Literal["approve", "reject"]
 """approve=通过 reject=拒绝"""
 
 
-default_allowed_decisions: list[DecisionType | HITLDecisionType] = ["approve", "reject"]
+default_allowed_decisions: list[DecisionType] = ["approve", "reject"]
+"""工具内 hitl_interrupt 用：只允许 approve / reject"""
+
+
+hitl_allowed_decisions: list[HITLDecisionType] = list(default_allowed_decisions)
+"""HumanInTheLoopMiddleware 的 interrupt_on 用 SDK 的 DecisionType 列表"""
 
 
 _decision_llm: BaseChatModel | None = None
